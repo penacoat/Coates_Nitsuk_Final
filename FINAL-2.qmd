@@ -1,0 +1,437 @@
+---
+title: "Final Project - Education and Economic Output Around the World"
+author: "Evelin Nitsuk, Penelope Coates"
+date: today
+format:
+  dashboard:
+    theme: default
+    embed-resources: true
+    scrolling: true
+---
+
+```{r}
+#| include: false
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(plotly)
+```
+
+# Introduction
+
+## Row 
+
+::: {.card title="Project Overview"}
+
+Our project explores how education relates to economic conditions across countries. We combine two country-level datasets, average years of schooling for adults aged 25 and older and GDP per capita, to see whether richer countries tend to be more educated, which countries break that pattern, and how the pattern has changed over time. Our three big picture questions are:
+
+1. **How strongly is GDP per capita associated with average years of schooling across countries in 2023?**
+2. **Which countries combine relatively low GDP per capita with high schooling, or relatively high GDP per capita with low schooling?**
+3. **How has the schooling gap between higher-GDP and lower-GDP countries changed from 1990 to 2023?**
+
+#### Background
+
+The link between education and income has been a topic of interest for economists for decades. A [review of global research by Psacharopoulos and Patrinos (2018)](https://hpatrinos.com/wp-content/uploads/2018/08/returns-decennial-ed-econ-2018.pdf) estimates that each extra year of schooling raises a person's earnings by about 9 percent, and that this return has stayed roughly stable over decades. A [World Bank blog post](https://blogs.worldbank.org/en/education/50-years-after-landmark-study-returns-education-remain-strong) adds that the returns are highest in lower-income countries. These studies look at individual workers; our project asks whether a similar pattern appears when we compare whole countries.
+
+We use two datasets from Our World in Data: [average years of schooling](https://ourworldindata.org/grapher/years-of-schooling?metric_type=average_years_schooling&level=all&sex=both), originally from the United Nations Development Programme, and [GDP per capita](https://ourworldindata.org/grapher/gdp-per-capita-worldbank), originally from the World Bank. We join them by country code and year.
+
+#### Justification & Importance
+
+We chose this topic for our final project because we both have a personal interest in access to education and opportunity. As young women pursuing Bachelor of Science degrees, we are constantly reminded of how unevenly these opportunities are distributed around the world --- for example, when we hear news such as the Taliban banning women from education in Afghanistan, it shows us that we are lucky enough to exist on the more privileged side of stark global inequalities. Our analysis also matters beyond our own interests, of course: knowing whether lower-income countries are catching up in schooling helps show whether global education gaps are shrinking. Additionally, this project gave us an opportunity to practice processing and analyzing raw data to explore questions we care about. Working on this project showed us that this is an especially valuable skill in an age of misinformation, when being able to check claims against real data is more important than ever.
+
+#### Education Around the World
+
+![](dallas-penner-eeGPD_ESYMA-unsplash.jpg){fig-alt="A globe displayed in front of bookshelves in a library, representing global education" width="55%" fig-align="center"}
+
+
+*Photo by [Dallas Penner](https://unsplash.com/photos/eeGPD_ESYMA) on Unsplash.*
+
+:::
+
+## Row
+
+::: {.card title="Ethical Questions and Limitations"}
+
+Both datasets report national averages, which can hide large inequalities within a country. A high GDP per capita can exist alongside widespread poverty, and average schooling hides gaps by gender, region, and income. The schooling measure counts only years of formal education, not the quality of that education or informal learning. Countries without data in both sources are dropped from our analysis, so smaller or data-poor countries may be underrepresented, just to name a few contextualizing factors that are invisible from viewing our dataset by itself.
+
+The data are aggregated country statistics with no personal information, so privacy and security risks are low. Both sources appear to responsibly document their methods, although some values are estimates, such as purchasing power parities for countries outside the International Comparison Program. Fairness is limited, of course, because averages can mask marginalized groups. To avoid overstating our results, we present our findings as correlations rather than causes, and we avoid judging countries by economic output alone.
+
+:::
+
+::: {.card title="Data Context: Years of Schooling"}
+
+**Source:** [Our World in Data: Average years of schooling](https://ourworldindata.org/grapher/years-of-schooling?metric_type=average_years_schooling&level=all&sex=both)
+
+**Created by:** United Nations Development Programme (UNDP), Human Development Report 2025, distributed by Our World in Data.
+
+This dataset measures the average number of years of formal schooling completed by adults aged 25 and older in each country. UNDP compiled the values from national censuses, household surveys, and education statistics, converting each person's highest completed level of education into years. The file contains 6,760 country-year records covering 1990 to 2023, including 340 rows for regions and income groups that we exclude. In 2023, 193 individual countries and territories have a value. Because almost every country is covered, the sample describes the world's countries well, but each value is a national average, so it cannot tell us how schooling is distributed among people within a country.
+
+:::
+
+::: {.card title="Data Context: GDP per Capita"}
+
+**Source:** [Our World in Data: GDP per capita](https://ourworldindata.org/grapher/gdp-per-capita-worldbank) (original indicator: [World Bank NY.GDP.PCAP.PP.KD](https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.KD))
+
+**Created by:** The World Bank, distributed by Our World in Data.
+
+This dataset measures each country's economic output divided by its population, in constant 2021 international dollars, which adjust for inflation and for differences in prices between countries. The World Bank builds these figures from national accounts reported by statistical agencies and central banks. The file contains 7,445 country-year records covering 1990 to 2025, and 196 countries and territories have a value in 2023. This is a strength because it lets us compare nearly every country on the same scale. A shortcoming is that GDP per capita is an average of total output, not a measure of what typical people earn, so it can overstate living standards in countries with very unequal incomes.
+
+:::
+
+
+# Data Preparation
+
+## Row
+
+::: {.card title="Loading & Cleaning the Data"}
+
+#### Loading the Data
+
+We load both CSV files downloaded from Our World in Data. We need both because our questions compare schooling with GDP per capita, and each measure comes from a different source.
+
+```{r}
+schooling <- read.csv("schooling.csv")
+gdp <- read.csv("gdp.csv")
+
+```
+
+#### Cleaning each Dataset
+
+Both files include regional and income-group totals, which have blank or non-standard country codes. We keep only rows with three-character country codes so that each row is one country, because our questions compare countries. We also keep only the columns we need and rename them so their meaning is clear. We keep every year here, because Question 3 looks at change over time.
+
+```{r}
+schooling_all <- schooling |>
+  filter(nchar(Code) == 3) |>
+  select(Entity, Code, Year, Both.genders) |>
+  rename(country = Entity, schooling_years = Both.genders)
+
+gdp_all <- gdp |>
+  filter(nchar(Code) == 3) |>
+  select(Code, Year, GDP.per.capita) |>
+  rename(gdp_per_capita = GDP.per.capita)
+```
+
+:::
+
+## Row
+
+::: {.card title="Joining & Grouping Data"}
+
+#### Joining the Datasets
+
+We use an inner join on country code and year, so each row has a schooling value and also a GDP value for the same country in the same year. Joining by code rather than country name helps because it avoids mismatches caused by spelling differences. Countries that appear in only one dataset are dropped, since they can't be compared with missing data in the other dataset. We've noted this as a limitation in relevant sections of our report.
+
+```{r}
+joined_all <- schooling_all |>
+  inner_join(gdp_all, by = c("Code", "Year"))
+```
+
+
+#### Selecting 2023 and Grouping Countries
+
+Questions 1 and 2 focus on 2023, the most recent year both datasets share. We use `mutate()` with `ifelse()` (a conditional transformation) to label each country as higher or lower GDP depending on whether it is at or above the median. We need this label to compare the two groups in Question 2 and to color the scatterplot in Question 1. Without `ifelse()`, we could use the TRUE/FALSE result of the comparison directly, but readable labels make the graphs easier to understand.
+
+```{r}
+data_2023 <- joined_all |>
+  filter(Year == 2023) |>
+  mutate(gdp_group = ifelse(gdp_per_capita >= median(gdp_per_capita),
+                            "Higher GDP (at or above median)",
+                            "Lower GDP (below median)"))
+
+# nrow(data_2023)
+```
+
+:::
+
+# Q1: GDP and Schooling
+
+## Row {height=65%}
+
+```{r}
+#| title: "Schooling vs. GDP per Capita, 2023"
+#| warning: false
+p <- ggplot(data_2023, aes(x = gdp_per_capita, y = schooling_years)) +
+  geom_point(
+    aes(
+      color = gdp_group,
+      text = paste0(
+        country,
+        "<br>GDP per capita: $", format(round(gdp_per_capita), big.mark = ","),
+        "<br>Schooling: ", round(schooling_years, 1), " years"
+      )
+    ),
+    alpha = 0.7
+  ) +
+  geom_smooth(method = "lm", color = "black", se = FALSE) +
+  scale_x_log10(labels = scales::label_comma()) +
+  labs(
+    x = "GDP per capita (2021 international dollars, log scale)",
+    y = "Average years of schooling (adults 25+)",
+    color = "GDP group"
+  ) +
+  theme_minimal()
+
+ggplotly(p, tooltip = "text") |>
+  layout(legend = list(orientation = "h", y = -0.2))
+```
+
+::: {.card title="Why This Graph & Correlation Calculation"}
+
+**Question 1: How strongly is GDP per capita associated with average years of schooling across countries in 2023?**
+
+#### Data Presentation
+
+A scatterplot shows every country at once, so we can see both the overall trend and how much countries vary around it. We used a log scale for plotting the GDP per capita because GDP ranges from about $500 to over $170,000. On a normal axis, most countries would be squeezed into the left edge. Using logarithms to scale the values instead of just the raw numbers, each step to the right is a tenfold increase in GDP, so equal percentage differences appear as equal distances. The black line is a straight line of best fit, which shows the general direction of the relationship.
+
+The graph is interactive, so hovering over any point shows the country's name, GDP per capita, and average years of schooling.
+
+#### Calculating our Correlation Values
+
+To measure the strength of the relationship with a single number, we calculate the correlation coefficient using `cor()`. The correlation coefficient ranges from -1 to 1: Values near 1 indicate a strong positive linear relationship, meaning that higher GDP per capita generally corresponds with more schooling, values near 0 mean there is no straight-line relationship, and negative values mean the opposite pattern. We use the log of GDP for the same reason as in the graph.
+
+```{r}
+correlation <- data_2023 |>
+  summarize(
+    correlation = cor(log(gdp_per_capita), schooling_years)
+  ) |>
+  pull(correlation) |>
+  round(2)
+```
+
+#### Analysis
+
+Keeping in mind that correlation does not establish causation and that other factors are not represented in these data, we calculated a correlation of `{r} correlation`. This indicates a strong positive relationship between average years of schooling and GDP per capita across countries. Countries with more years of schooling generally have higher GDP per capita, although countries with similar GDP per capita can still differ in schooling by several years. It is also notable that countries with the same number of years of schooling can differ in GDP per capita by tens of thousands of international dollars.
+
+:::
+
+# Q2: Outliers
+
+## Row
+
+::: {.card title="Finding the Outliers"}
+
+**Question 2: Which countries combine relatively low GDP per capita with high schooling, or relatively high GDP per capita with low schooling?**
+
+#### Finding the Outliers
+
+To find countries that break the overall pattern, we look within each GDP group. We use `filter()` to keep one group, `arrange()` to sort countries by schooling, and `slice_head()` to keep the five most extreme countries. For lower-GDP countries we keep the five with the most schooling, and for higher-GDP countries we keep the five with the least. We then use `bind_rows()` to stack the two lists into one table for graphing.
+
+```{r}
+low_gdp_high_school <- data_2023 |>
+  filter(gdp_group == "Lower GDP (below median)") |>
+  arrange(desc(schooling_years)) |>
+  slice_head(n = 5) |>
+  mutate(outlier_type = "Lower GDP, high schooling")
+
+high_gdp_low_school <- data_2023 |>
+  filter(gdp_group == "Higher GDP (at or above median)") |>
+  arrange(schooling_years) |>
+  slice_head(n = 5) |>
+  mutate(outlier_type = "Higher GDP, low schooling")
+
+outliers <- bind_rows(low_gdp_high_school, high_gdp_low_school)
+```
+
+#### Outliers
+
+```{r}
+#| title: "Outlier Countries"
+outliers |>
+  select(country, gdp_per_capita, schooling_years, outlier_type)
+```
+
+
+#### Analysis
+
+A bar chart makes it easy to compare the schooling levels of a small set of named countries. We flipped the bars sideways so the country names are readable, and we ordered the bars by schooling level so the differences are easier to identify.
+
+The countries with lower GDP but more schooling do not appear to share one clear pattern. Lower-GDP countries with high schooling include both the Marshall Islands and South Africa. Similarly, countries with higher GDP but fewer years of schooling also vary, including China and the Maldives. This variation makes it difficult to draw a broader conclusion from these countries alone and suggests that factors other than GDP per capita may also influence schooling.
+
+:::
+
+::: {.card title="Finding the Outliers"}
+
+```{r}
+#| title: "Countries Whose Schooling Doesn't Match Their GDP, 2023"
+ggplot(outliers, aes(x = reorder(country, schooling_years),
+                     y = schooling_years, fill = outlier_type)) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    x = "Country",
+    y = "Average years of schooling (adults 25+)",
+    fill = "Outlier type"
+  ) +
+  theme_minimal()
+```
+
+:::
+
+# Q3: Change Over Time
+
+## Row
+
+::: {.card title="Grouping Countries Each Year"}
+
+**Question 3: How has the schooling gap between higher-GDP and lower-GDP countries changed from 1990 to 2023?**
+
+To examine how the schooling gap changed over time, we use all available years in the joined dataset rather than limiting the analysis to 2023. For each year, countries are classified as either higher-GDP or lower-GDP according to that year's median GDP per capita. Using a different median for each year is important because GDP generally increased between 1990 and 2023, so one fixed cutoff would not create a meaningful comparison across the entire period. We then calculate the average years of schooling for each GDP group in every year.
+
+```{r}
+trend <- joined_all |>
+  group_by(Year) |>
+  mutate(
+    gdp_group = ifelse(
+      gdp_per_capita >= median(gdp_per_capita),
+      "Higher GDP",
+      "Lower GDP"
+    )
+  ) |>
+  group_by(Year, gdp_group) |>
+  summarize(
+    average_schooling = mean(schooling_years),
+    countries = n(),
+    .groups = "drop"
+  )
+```
+
+:::
+
+::: {.card title="Calculating the Gap"}
+
+To measure the schooling gap directly, we use `pivot_wider()` to place the higher-GDP and lower-GDP averages in separate columns for each year. This allows us to use `mutate()` to subtract the lower-GDP average from the higher-GDP average. We then display the four selected years: 1990, 2000, 2010, and 2023 to show how the gap changed without creating an unnecessarily long table.
+```{r}
+gap <- trend |>
+  select(Year, gdp_group, average_schooling) |>
+  pivot_wider(
+    names_from = gdp_group,
+    values_from = average_schooling
+  ) |>
+  mutate(gap = `Higher GDP` - `Lower GDP`)
+
+gap |>
+  filter(Year %in% c(1990, 2000, 2010, 2023)) |>
+  mutate(
+    `Higher GDP` = round(`Higher GDP`, 2),
+    `Lower GDP` = round(`Lower GDP`, 2),
+    gap = round(gap, 2)
+  ) |>
+  knitr::kable(
+    col.names = c(
+      "Year",
+      "Higher-GDP average",
+      "Lower-GDP average",
+      "Schooling gap"
+    ),
+    align = "c"
+  )
+```
+
+:::
+
+## Row
+
+```{r}
+#| title: "Average Schooling by GDP Group, 1990-2023"
+ggplot(trend, aes(x = Year, y = average_schooling, color = gdp_group)) +
+  geom_line(linewidth = 1) +
+  geom_point() +
+  labs(
+    x = "Year",
+    y = "Average years of schooling (adults 25+)",
+    color = "GDP group (relative to that year's median)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+::: {.card title="What We Found"}
+
+A line graph is the clearest way to show how a value changes over time, and using one line per group lets us see whether the lines move closer together or further apart. Both groups experienced increases in average years of schooling between 1990 and 2023. Higher-GDP countries increased from an average of 7.92 years of schooling in 1990 to 11.5 years in 2023. Lower-GDP countries also increased from 4.25 years in 1990 to 6.99 years in 2023. This indicates that schooling expanded across both economic groups during this period. 
+
+However, the schooling gap did not shrink. It increased from 3.67 years in 1990 to 3.76 years in 2000, 4.23 years in 2010, and 4.47 years in 2023. Although both groups made progress, higher-GDP countries experienced a somewhat larger increase, causing the gap to widen by approximately 0.80 years. The number of countries represented may differ across years because of missing data, and countries are reassigned to GDP groups using each year's median. Therefore, these findings should not be interpreted as tracking two permanently fixed groups of countries.
+
+
+:::
+
+# Coding Notes
+
+## Row
+
+::: {.card title="How We Met the Tool Requirements"}
+
+**Basic tools.** We used `filter()` to keep only individual countries and the years we needed, `mutate()` to create GDP group labels and to calculate the schooling gap, `arrange()` and `slice_head()` to find the most extreme countries in each GDP group, `summarize()` to calculate average schooling for each group in each year, and `pivot_wider()` to put the two groups side by side so we could subtract them. Each of these was needed to reshape the data into a form that answers one of our questions.
+
+**Intermediate tool: Conditional transformation.** We used `ifelse()` inside `mutate()` to label each country as higher or lower GDP based on whether it was at or above the median. We needed this transformation to compare the two groups in Questions 2 and 3 and to color the scatterplot in Question 1. An alternative would be to keep the TRUE/FALSE result of the comparison, but readable labels make our tables and graph legends much easier to understand. We found out about these functions from researching how to get r data to behave the way we wanted, which Google and Quarto Docs were very helpful with.
+
+**Novel tool: Summary statistic.** We used `cor()` to calculate the correlation coefficient between log GDP per capita and years of schooling in Question 1. The correlation coefficient is a number between -1 and 1 that measures how closely two variables follow a straight-line relationship, where values near 1 mean a strong positive relationship. Without it, we could only describe the relationship by looking at the scatterplot; the correlation lets us measure its strength with a single number.
+
+**Graph types and color.** Our dashboard uses three types of graphs: a scatterplot (Question 1), a bar chart (Question 2), and a line graph (Question 3). All three use color to show groups, and every graph has readable axis labels and a labeled legend.
+
+:::
+
+::: {.card title="Coding Notes"}
+
+The following tools were not covered in class or were used in different ways from our class examples:
+
+- **`cor()`** calculates a correlation coefficient, which measures the strength and direction of the relationship between two numerical variables. The visualizations covered in class allowed us to see the relationship, but they did not give us one numerical measure of its strength. We learned how to use it by reviewing the [R documentation](https://www.rdocumentation.org/packages/stats/versions/3.6.2/topics/cor) and testing it with our 2023 data.
+
+- **`scale_x_log10()`** changes the x-axis to a logarithmic scale. We needed it because GDP per capita varies greatly across countries, causing most points to be compressed on the left side of a standard axis. We learned how to apply it by reviewing the ggplot2 documentation and comparing the graph before and after the transformation.
+
+- **`geom_smooth(method = "lm")`** adds a straight line of best fit to the scatterplot. The points alone showed individual countries, but the fitted line made the overall direction of the relationship easier to see. We learned how to use it by reviewing the ggplot2 documentation and testing it on our scatterplot.
+
+- **`ifelse()`** creates different values depending on whether a condition is true or false. We needed it to convert the GDP comparison into readable higher-GDP and lower-GDP labels instead of leaving the groups labeled `TRUE` and `FALSE`. We learned how it worked by reviewing R documentation and checking the resulting labels in our dataset.
+
+- **`bind_rows()`** combines data frames by stacking their rows. We needed it to combine the lower-GDP/high-schooling and higher-GDP/low-schooling country lists into one dataset that could be displayed in a single graph. We learned how to use it from the dplyr documentation.
+
+- **`reorder()` and `coord_flip()`** organize the bar chart by schooling level and display the country names horizontally. A standard vertical bar chart made the country names crowded and difficult to read. We learned how to use these functions by reviewing the ggplot2 documentation and comparing different versions of the graph.
+
+- **Quarto dashboard formatting** organizes the report using pages, rows, cards, and customized row heights. A regular HTML report would not provide the same dashboard navigation and card-based organization. We learned this formatting from the [Quarto dashboards guide](https://quarto.org/docs/dashboards/).
+
+- **`ggplotly()`** converts a ggplot graph into an interactive chart. We needed it for making the Question 1 scatterplot interactive to satisfy the final project requirement. With `ggplotly()`, hovering over a point shows the country name, its GDP per capita, and its average years of schooling. We customized the hover text by adding a `text` aesthetic to `geom_point()` and setting `tooltip = "text"`, and we used `layout()` to move the legend below the graph because plotly ignores ggplot's `legend.position` setting. We learned how to use it from the [plotly for R documentation](https://plotly.com/ggplot2/) and by testing different versions of the hover text on our scatterplot.
+:::
+
+# Conclusion
+
+## Row
+
+::: {.card title="Summary Takeaways"}
+
+
+**Takeaway 1 (Question 1):** GDP per capita and average years of schooling had a correlation of 0.82 in 2023, indicating a strong positive relationship. Countries with higher GDP per capita generally had more schooling, but the scatterplot also showed substantial variation. Countries with similar schooling levels sometimes had very different GDP levels, so schooling alone does not completely explain a country's economic output.
+
+**Takeaway 2 (Question 2):** The outlier analysis showed that the overall relationship does not apply equally to every country. Some countries in the lower-GDP group had relatively high levels of schooling, while some countries in the higher-GDP group had comparatively low levels. These exceptions suggest that GDP is only one factor associated with educational attainment. Government policies, historical conditions, inequality, population characteristics, and access to education may also affect how much schooling people complete.
+
+**Takeaway 3 (Question 3):** Average schooling increased in both GDP groups between 1990 and 2023. However, the schooling gap increased from 3.67 years in 1990 to 4.47 years in 2023, meaning it widened by approximately 0.80 years. Although schooling expanded in both groups, the lower-GDP group did not catch up with the higher-GDP group during the period covered by our data. Because this analysis shows correlation rather than causation, it cannot establish whether education increases economic output, whether economic resources increase access to education, or whether both are influenced by other factors.
+:::
+
+::: {.card title="Bias and Future Directions"}
+
+Our averages treat every country equally, regardless of population, so a small country counts as much as a very large one. This means our results describe the typical country, not the typical person, and could overestimate or underestimate the schooling of the average person in the world depending on how large countries compare to small ones. Countries missing from either dataset were dropped, and these are often smaller or poorer countries, which could make our estimates of schooling and GDP higher than the true global picture. Our schooling measure also counts only years in school, not how much students learned, so it may overstate educational differences between countries with similar years but very different school quality.
+
+Future research could add population data and calculate population-weighted averages so that larger countries contribute according to the number of people they represent. We would also like to compare schooling by gender, region, and income level because national averages may hide important inequalities within countries. Finally, using a measure of educational quality or learning-adjusted years of schooling would provide more information than simply counting how many years people attended school.
+:::
+
+# Group Information
+
+## Row
+
+::: {.card title="Our Group"}
+
+Our group is interested in how education relates to economic conditions across countries, and whether countries with higher GDP per capita also have more schooling. We are in Section AC with TA Jiayin Yu.
+
+:::
+
+## Row
+
+::: {.card title="Evelin Nitsuk"}
+
+Evelin Nitsuk (Psychology major and Data Science minor, University of Washington; enitsuk@uw.edu) is interested in education around the world. She is learning to use R to explore and analyze data and to communicate findings in psychology and other social sciences.
+
+:::
+
+::: {.card title="Penelope Coates"}
+
+Penelope Coates (Computer Science major and Informatics minor, University of Washington; penacoat@uw.edu) is interested in the potential of technology for reducing unequal access to opportunity. She is learning R and taking informatics classes to better understand data, with the goal of combining a deep understanding of problems with technical solutions.
+
+:::
